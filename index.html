@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=5,user-scalable=yes,viewport-fit=cover">
+<title>访客数据后台</title>
+<style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: "Microsoft YaHei",Arial,sans-serif;
+    -webkit-tap-highlight-color: transparent;
+}
+body {
+    background: #f3f4f6;
+    padding:12px;
+}
+.container{
+    display:block;
+}
+.head-bar{
+    background:#fff;
+    padding:14px 16px;
+    border-radius:8px;
+    margin-bottom:12px;
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    flex-wrap:wrap;
+    gap:10px;
+}
+.info{
+    font-size:16px;
+}
+#refreshBtn{
+    padding:8px 16px;
+    background:#28a745;
+    color:#fff;
+    border:none;
+    border-radius:6px;
+    cursor:pointer;
+}
+.table-wrap{
+    overflow-x:auto;
+    background:#fff;
+    border-radius:8px;
+}
+table{
+    width:100%;
+    border-collapse: collapse;
+    min-width:900px;
+}
+th,td{
+    border:1px solid #e5e7eb;
+    padding:10px;
+    font-size:13px;
+}
+th{
+    background:#4e6ef2;
+    color:#fff;
+}
+.del-btn{
+    padding:6px 10px;
+    background:#dc3545;
+    color:#fff;
+    border:none;
+    border-radius:4px;
+    cursor:pointer;
+}
+.clip,.input-val{
+    max-width:220px;
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+}
+</style>
+</head>
+<body>
+<div class="container" id="mainBox">
+    <div class="head-bar">
+        <div class="info">访客总数：<span id="totalNum">0</span></div>
+        <button id="refreshBtn">刷新数据</button>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>IP地址</th>
+                    <th>剪贴板内容</th>
+                    <th>用户输入内容</th>
+                    <th>访问次数</th>
+                    <th>最新访问时间</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody id="tableBody">
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+// =========修改为你自己的JSONBin信息=========
+const BIN_ID = "6a13344a6610dd3ae89b5baa";
+const API_KEY = "$2a$10$ImaXRFAF0DWBGK.u1TfnAuxIQIUgwBoAwFE71Ydy6EEQ6HzDwBNnS";
+// =====================================
+
+const refreshBtn = document.getElementById("refreshBtn");
+const tableBody = document.getElementById("tableBody");
+const totalNum = document.getElementById("totalNum");
+
+refreshBtn.onclick = loadData;
+
+async function loadData(){
+    try{
+        const res = await fetch(`https://api.jsonbin.io/v3/b/${BIN_ID}`,{
+            headers:{"X-Master-Key":API_KEY}
+        })
+        const json = await res.json();
+        const db = json.record || {};
+        const list = db.ips || [];
+        list.sort((a,b)=>new Date(b.time).getTime() - new Date(a.time).getTime());
+        totalNum.innerText = list.length;
+        tableBody.innerHTML = "";
+        list.forEach((item,idx)=>{
+            const tr = document.createElement("tr");
+            tr.innerHTML = `
+                <td>${idx+1}</td>
+                <td>${item.ip}</td>
+                <td class="clip" title="${item.clipboard}">${item.clipboard}</td>
+                <td class="input-val" title="${item.inputText||''}">${item.inputText||"无"}</td>
+                <td>${item.count}</td>
+                <td>${item.time}</td>
+                <td><button class="del-btn" data-ip="${item.ip}">删除</button></td>
+            `
+            tableBody.appendChild(tr);
+        })
+        document.querySelectorAll(".del-btn").forEach(btn=>{
+            btn.onclick = async function(){
+                const delIp = this.dataset.ip;
+                if(!confirm(`确认删除IP：${delIp}？`))return;
+                await deleteRecord(delIp);
+            }
+        })
+    }catch(err){
+        alert("加载失败！必须部署在Github Pages线上访问，本地打开跨域报错");
+        console.error(err);
+    }
+}
+
+async function deleteRecord(delIp){
+    try{
+        const res = await fetch(`https://api.jsonbin.io/v3/b/${BIN_ID}`,{
+            headers:{"X-Master-Key":API_KEY}
+        })
+        const json = await res.json();
+        const db = json.record || {};
+        db.ips = (db.ips||[]).filter(x=>x.ip !== delIp);
+
+        const putRes = await fetch(`https://api.jsonbin.io/v3/b/${BIN_ID}`,{
+            method:"PUT",
+            headers:{
+                "X-Master-Key":API_KEY,
+                "Content-Type":"application/json"
+            },
+            body:JSON.stringify(db)
+        })
+        if(putRes.ok){
+            alert("删除成功");
+            loadData();
+        }else{
+            alert("删除失败，检查JSONBin权限");
+        }
+    }catch(e){
+        alert("操作异常！线上https环境使用");
+    }
+}
+loadData();
+</script>
+</body>
+</html>
+
